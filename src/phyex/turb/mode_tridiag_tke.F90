@@ -90,8 +90,6 @@ SUBROUTINE TRIDIAG_TKE(D,PVARM,PA,PTSTEP,PEXPL,PIMPL, &
 !!
 !!     IMPLICIT ARGUMENTS
 !!     ------------------
-!!       MODD_PARAMETERS
-!!            JPVEXT_TURB: number of vertical external points
 !!
 !!     REFERENCE
 !!     ---------

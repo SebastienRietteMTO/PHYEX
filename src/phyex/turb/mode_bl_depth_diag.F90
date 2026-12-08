@@ -87,6 +87,9 @@ BL_DEPTH_DIAG3D(:) = 0.
 DO JIJ=IIJB,IIJE
     IF (PSURF(JIJ)/=0.) THEN
     DO JK=IKB,IKE,IKL
+      !When there is no unphysical level under the ground, the level below the first one
+      !does not exist (if it existed it would be under the ground and the test below would be false)
+      IF (JK == D%NKA) CYCLE
       IF (PZZ(JIJ,JK-IKL)>PZS(JIJ)) THEN
         ZFLX = PSURF(JIJ) * PFTOP_O_FSURF
         IF ( (PFLUX(JIJ,JK)-ZFLX)*(PFLUX(JIJ,JK-IKL)-ZFLX) <= 0. ) THEN
@@ -135,6 +138,9 @@ IKL=D%NKL
 BL_DEPTH_DIAG1D = 0.
 IF (PSURF/=0.) THEN
   DO JK=IKB,KDIM-1,IKL
+    !When there is no unphysical level under the ground, the level below the first one
+    !does not exist (if it existed it would be under the ground and the test below would be false)
+    IF (JK-IKL < 1 .OR. JK-IKL > KDIM) CYCLE
     IF (PZZ(JK-IKL)>PZS) THEN
       ZFLX = PSURF * PFTOP_O_FSURF
       IF ( (PFLUX(JK)-ZFLX)*(PFLUX(JK-IKL)-ZFLX) <= 0. ) THEN

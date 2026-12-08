@@ -84,6 +84,8 @@ INTEGER :: IIJB,IIJE
 REAL, DIMENSION(D%NIJT,D%NKT) :: ZZZ  ! height of mass
                                                              ! points above ground
 REAL, DIMENSION(D%NIJT,D%NKT) :: ZZ_O_LMO ! height / LMO
+REAL, DIMENSION(D%NIJT) :: ZTOP  ! altitude of the flux level above the last mass level
+REAL, DIMENSION(D%NIJT) :: ZGAMM ! ZGAM on the level below
 REAL, DIMENSION(D%NIJT,D%NKT) :: ZGAM ! factor controling
                                                              ! transition betw.
                                                              ! SBL and free BL
@@ -116,17 +118,27 @@ IKU=D%NKU
 IKL=D%NKL
 !
 ! altitude of mass points
+!Altitude of the flux level above the last mass level: when there is no unphysical level above the top,
+!it is not known and is linearly extrapolated (the last layer has the same thickness as the layer below)
+IF (IKU /= IKE) THEN
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  ZTOP(IIJB:IIJE) = PZZ(IIJB:IIJE,IKU)
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+ELSE
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  ZTOP(IIJB:IIJE) = 2.*PZZ(IIJB:IIJE,IKE) - PZZ(IIJB:IIJE,IKE-IKL)
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+END IF
 ZZZ=MZF(PZZ)
+!$mnh_expand_array(JIJ=IIJB:IIJE)
+ZZZ(IIJB:IIJE,IKE) = 0.5*(PZZ(IIJB:IIJE,IKE)+ZTOP(IIJB:IIJE))
+!$mnh_end_expand_array(JIJ=IIJB:IIJE)
 ! replace by height of mass points
 DO JK=1,IKT
   !$mnh_expand_array(JIJ=IIJB:IIJE)
   ZZZ(IIJB:IIJE,JK) = ZZZ(IIJB:IIJE,JK) - PZZ(IIJB:IIJE,IKB)
   !$mnh_end_expand_array(JIJ=IIJB:IIJE)
 END DO
-! fill upper level with physical value
-!$mnh_expand_array(JIJ=IIJB:IIJE)
-ZZZ(IIJB:IIJE,IKU) = 2.*ZZZ(IIJB:IIJE,IKU-IKL) - ZZZ(IIJB:IIJE,IKU-2*IKL)
-!$mnh_end_expand_array(JIJ=IIJB:IIJE)
 !
 !-------------------------------------------------------------------------------
 !
@@ -187,26 +199,28 @@ SELECT CASE (TURBN%CTURBLEN)
     !*     4. factor controling the transition between SBL and free isotropic turb. (3D case)
     !         --------------------------------------------------------------------
     !
-    ZGAM(IIJB:IIJE,IKA) = 0.
+    !(initialisation needed for the unphysical levels, where the result is not used)
+    ZGAM(IIJB:IIJE,1:IKT) = 1.
     DO JK=IKB,IKE,IKL
+      !Value on the level below (null under the ground)
+      IF (JK == IKB) THEN
+        !$mnh_expand_array(JIJ=IIJB:IIJE)
+        ZGAMM(IIJB:IIJE) = 0.
+        !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+      ELSE
+        !$mnh_expand_array(JIJ=IIJB:IIJE)
+        ZGAMM(IIJB:IIJE) = ZGAM(IIJB:IIJE,JK-IKL)
+        !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+      END IF
       !$mnh_expand_array(JIJ=IIJB:IIJE)
       ZGAM(IIJB:IIJE,JK) = 1.  - EXP( -3.*(ZZZ(IIJB:IIJE,JK)-ZZZ(IIJB:IIJE,IKB))/(ZZC(IIJB:IIJE,JK)) )
       !$mnh_end_expand_array(JIJ=IIJB:IIJE)
       !$mnh_expand_where(JIJ=IIJB:IIJE)
-      WHERE (ZGAM(IIJB:IIJE,JK-IKL)>ZGAM(IIJB:IIJE,JK) .OR. ZGAM(IIJB:IIJE,JK-IKL)>0.99 ) 
+      WHERE (ZGAMM(IIJB:IIJE)>ZGAM(IIJB:IIJE,JK) .OR. ZGAMM(IIJB:IIJE)>0.99 ) 
         ZGAM(IIJB:IIJE,JK) = 1.
       END WHERE
      !$mnh_end_expand_where(JIJ=IIJB:IIJE)
     END DO
-    !$mnh_expand_array(JIJ=IIJB:IIJE)
-    ZGAM(IIJB:IIJE,IKU) = 1.  - EXP( -3.*(ZZZ(IIJB:IIJE,IKU)-ZZZ(IIJB:IIJE,IKB))& 
-                                   /(ZZC(IIJB:IIJE,IKU)) )
-    !$mnh_end_expand_array(JIJ=IIJB:IIJE)
-    !$mnh_expand_where(JIJ=IIJB:IIJE)
-    WHERE (ZGAM(IIJB:IIJE,IKU-IKL)>ZGAM(IIJB:IIJE,IKU) .OR. ZGAM(IIJB:IIJE,IKU-IKL)>0.99 ) 
-      ZGAM(IIJB:IIJE,IKU) = 1.
-    END WHERE
-    !$mnh_end_expand_where(JIJ=IIJB:IIJE)
   !   
   !
   !-------------------------------------------------------------------------------
@@ -217,29 +231,28 @@ SELECT CASE (TURBN%CTURBLEN)
   CASE DEFAULT
     !* SBL depth is used
     ZGAM(IIJB:IIJE,1:IKT) = 1.
-    ZGAM(IIJB:IIJE,IKA) = 0.
     DO JK=IKB,IKE,IKL
+      !Value on the level below (null under the ground)
+      IF (JK == IKB) THEN
+        !$mnh_expand_array(JIJ=IIJB:IIJE)
+        ZGAMM(IIJB:IIJE) = 0.
+        !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+      ELSE
+        !$mnh_expand_array(JIJ=IIJB:IIJE)
+        ZGAMM(IIJB:IIJE) = ZGAM(IIJB:IIJE,JK-IKL)
+        !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+      END IF
       !$mnh_expand_where(JIJ=IIJB:IIJE)
       WHERE(PSBL_DEPTH(IIJB:IIJE)>0.)
         ZGAM(IIJB:IIJE,JK) = TANH( (ZZZ(IIJB:IIJE,JK)-ZZZ(IIJB:IIJE,IKB))/PSBL_DEPTH(IIJB:IIJE) )
       END WHERE
       !$mnh_end_expand_where(JIJ=IIJB:IIJE)
       !$mnh_expand_where(JIJ=IIJB:IIJE)
-      WHERE (ZGAM(IIJB:IIJE,JK-IKL)>0.99 ) 
+      WHERE (ZGAMM(IIJB:IIJE)>0.99 ) 
         ZGAM(IIJB:IIJE,JK) = 1.
       END WHERE
       !$mnh_end_expand_where(JIJ=IIJB:IIJE)
     END DO
-    !$mnh_expand_where(JIJ=IIJB:IIJE)
-    WHERE(PSBL_DEPTH(IIJB:IIJE)>0.)
-      ZGAM(IIJB:IIJE,IKU) = TANH( (ZZZ(IIJB:IIJE,IKU)-ZZZ(IIJB:IIJE,IKB))/PSBL_DEPTH(IIJB:IIJE) )
-    END WHERE
-    !$mnh_end_expand_where(JIJ=IIJB:IIJE)
-    !$mnh_expand_where(JIJ=IIJB:IIJE)
-    WHERE (ZGAM(IIJB:IIJE,IKU-IKL)>0.99 ) 
-      ZGAM(IIJB:IIJE,JK) = 1.
-    END WHERE
-    !$mnh_end_expand_where(JIJ=IIJB:IIJE)
   !
   !-------------------------------------------------------------------------------
 END SELECT

@@ -97,8 +97,6 @@ SUBROUTINE TRIDIAG_WIND(D,PVARM,PSEA_CU,PA,PCOEFS,PTSTEP,IN_PEXPL,IN_PIMPL, &
 !!
 !!     IMPLICIT ARGUMENTS
 !!     ------------------
-!!       MODD_PARAMETERS
-!!            JPVEXT_TURB: number of vertical external points
 !!
 !!     REFERENCE
 !!     ---------

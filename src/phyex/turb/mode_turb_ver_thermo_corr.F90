@@ -147,7 +147,6 @@ SUBROUTINE TURB_VER_THERMO_CORR(D,CST,CSTURB,TURBN,NEBN,TLES,       &
 !!
 !!      Module MODD_PARAMETERS
 !!
-!!           JPVEXT_TURB     : number of vertical external points
 !!           JPHEXT     : number of horizontal external points
 !!
 !!
@@ -217,7 +216,6 @@ USE MODD_DIMPHYEX,       ONLY: DIMPHYEX_t
 USE MODD_FIELD,          ONLY: TFIELDMETADATA, TYPEREAL
 USE MODD_IO,             ONLY: TFILEDATA
 USE MODD_LES,            ONLY: TLES_t
-USE MODD_PARAMETERS,     ONLY: JPVEXT_TURB
 USE MODD_TURB_n,         ONLY: TURB_t, NCHT1, NCHT2, NCTV, NTURB_S
 USE MODD_NEB_n,          ONLY: NEB_t
 !
@@ -350,8 +348,8 @@ INTEGER             :: IKU  ! array sizes
 INTEGER             :: IKL
 INTEGER             :: JIJ, JK ! loop indexes
 
-REAL, DIMENSION(D%NIJT,MIN(D%NKA+JPVEXT_TURB*D%NKL,D%NKA+JPVEXT_TURB*D%NKL+2*D%NKL):&
-                            MAX(D%NKA+JPVEXT_TURB*D%NKL,D%NKA+JPVEXT_TURB*D%NKL+2*D%NKL))&
+REAL, DIMENSION(D%NIJT,MIN(D%NKB,D%NKB+2*D%NKL):&
+                            MAX(D%NKB,D%NKB+2*D%NKL))&
                     :: ZCOEFF
                                     ! coefficients for the uncentred gradient
                                     ! computation near the ground, defined in
@@ -401,10 +399,22 @@ ZCOEFF(IIJB:IIJE,IKB)= - (PDZZ(IIJB:IIJE,IKB+2*IKL)+2.*PDZZ(IIJB:IIJE,IKB+IKL)) 
 !
 !
 IF (TURBN%LHARAT) THEN
+  !Last mass level: the lengths on the flux level above are those of the unphysical level if it exists
+  !(IKU/=IKE), otherwise they are not known and are supposed to be equal to the values of the last level
   PLMF=MZF(PLM)
+!$acc kernels
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  PLMF(IIJB:IIJE,IKE)=0.5*(PLM(IIJB:IIJE,IKE)+PLM(IIJB:IIJE,IKU))
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+!$acc end kernels
   !wc Part of the new statistical cloud scheme set up
   IF (NEBN%LSTATNW) THEN
     PLEPSF=MZF(PLEPS)
+!$acc kernels
+    !$mnh_expand_array(JIJ=IIJB:IIJE)
+    PLEPSF(IIJB:IIJE,IKE)=0.5*(PLEPS(IIJB:IIJE,IKE)+PLEPS(IIJB:IIJE,IKU))
+    !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+!$acc end kernels
   ELSE
 !$acc kernels
   !$mnh_expand_array(JIJ=IIJB:IIJE,JK=1:IKT)
@@ -412,13 +422,8 @@ IF (TURBN%LHARAT) THEN
   !$mnh_end_expand_array(JIJ=IIJB:IIJE,JK=1:IKT)
 !$acc end kernels
   END IF
-  !  function MZF produces -999 for level IKU (82 for 80 levels)
-  !  so put these to normal value as this level (82) is indeed calculated
+  !(PLMF and PLEPSF are not modified on the unphysical levels, where they are not used)
 !$acc kernels
-  !$mnh_expand_array(JIJ=IIJB:IIJE)
-  PLMF(IIJB:IIJE,IKU)=0.001
-  PLEPSF(IIJB:IIJE,IKU)=0.001
-  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
   ! with energy cascade contribution 50MF term can be omitted
   !$mnh_expand_array(JIJ=IIJB:IIJE,JK=1:IKT)
   ZKEFF(IIJB:IIJE,1:IKT) = PLM(IIJB:IIJE,1:IKT) * SQRT(PTKEM(IIJB:IIJE,1:IKT))

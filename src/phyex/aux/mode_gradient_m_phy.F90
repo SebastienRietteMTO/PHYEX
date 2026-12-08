@@ -88,16 +88,21 @@ IKA=D%NKA
 IKU=D%NKU
 IKL=D%NKL
 !
+!The level under IKA does not exist: the result is set to 0. on this level
+!(when IKA is a physical level, D%NKA==D%NKB, this is equivalent to suppose that
+! the value under the ground is equal to the value of the first level)
 !$acc kernels
-!$mnh_expand_array(JIJ=IIJB:IIJE,JK=IKTB:IKTE)
-PGZ_M_W(IIJB:IIJE,IKTB:IKTE) =  (PY(IIJB:IIJE,IKTB:IKTE)-PY(IIJB:IIJE,IKTB-IKL:IKTE-IKL)) &
-                           / PDZZ(IIJB:IIJE,IKTB:IKTE)
-!$mnh_end_expand_array(JIJ=IIJB:IIJE,JK=IKTB:IKTE)
-!$mnh_expand_array(JIJ=IIJB:IIJE)
-PGZ_M_W(IIJB:IIJE,IKU)=  (PY(IIJB:IIJE,IKU)-PY(IIJB:IIJE,IKU-IKL))  &
-                           / PDZZ(IIJB:IIJE,IKU)
-PGZ_M_W(IIJB:IIJE,IKA)= PGZ_M_W(IIJB:IIJE,IKU) ! -999.
-!$mnh_end_expand_array(JIJ=IIJB:IIJE)
+DO JK=1,IKT
+  IF (JK /= IKA) THEN
+    !$mnh_expand_array(JIJ=IIJB:IIJE)
+    PGZ_M_W(IIJB:IIJE,JK) =  (PY(IIJB:IIJE,JK)-PY(IIJB:IIJE,JK-IKL)) / PDZZ(IIJB:IIJE,JK)
+    !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+  ELSE
+    !$mnh_expand_array(JIJ=IIJB:IIJE)
+    PGZ_M_W(IIJB:IIJE,JK)= 0.
+    !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+  END IF
+ENDDO
 !$acc end kernels
 !
 !-------------------------------------------------------------------------------

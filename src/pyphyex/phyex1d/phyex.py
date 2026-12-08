@@ -32,9 +32,6 @@ class PHYEX(PhysicsBase):
     This class handles the initialisation / setup of PHYEX and ECRAD.
     """
 
-    # Number of levels added at the top and at the bottom of the columns given to the turbulence
-    _NVEXT_TURB = 1
-
     OPTIONS_HELP = {
         'pyecrad': 'path to the pyecrad package directory (or its __init__.py file) to use '
                    'instead of the installed pyecrad package',
@@ -673,36 +670,31 @@ class PHYEX(PhysicsBase):
         prm = numpy.array(rmix)
         prs = numpy.array(rsrc)
         thvref = theta * (1 + rv * self.cst.Rv / self.cst.Rd) / (1 + prm.sum(axis=0))
-        nvext_turb = self._NVEXT_TURB
         krrl = 2
         krri = 3 if krr == 6 else 4
         psea_ucu = psea_vcu = 0.
 
         def x(array, reverse=False):
-            """Extend vertical dimension and add horizontal one"""
+            """
+            Add the horizontal dimension (or remove it if reverse); scalars are given as
+            arrays of size nijt. The columns are given to the turbulence scheme without
+            unphysical levels (the scheme only works on the levels described by D).
+            """
             if not reverse:
                 try:
                     len(array)
                     if len(array.shape) == 1:
-                        new = numpy.ndarray((array.shape[0] + 2, ))
-                        new[1:-1] = array
-                        new[0] = new[1]
-                        new[-1] = new[-2]
-                        return new[:, numpy.newaxis]
+                        return array[:, numpy.newaxis]
                     if len(array.shape) == 2:
-                        new = numpy.ndarray((array.shape[0], array.shape[1] + 2))
-                        new[:, 1:-1] = array
-                        new[:, 0] = new[:, 1]
-                        new[:, -1] = new[:, -2]
-                        return new[:, :, numpy.newaxis]
+                        return array[:, :, numpy.newaxis]
                 except TypeError:
                     return numpy.ones((nijt, )) * array
                 raise ValueError(type(array), str(array))
-            else:
-                if len(array.shape) == 3:
-                    return array[:, 1:-1, 0]
-                if len(array.shape) == 2:
-                    return array[1:-1, 0]
+            if len(array.shape) == 3:
+                return array[:, :, 0]
+            if len(array.shape) == 2:
+                return array[:, 0]
+            return array  # horizontal arrays (boundary layer depths...)
 
         us = us * rhodj
         vs = vs * rhodj
@@ -717,7 +709,7 @@ class PHYEX(PhysicsBase):
             z_flux_trunc = z_flux[1:]
 
         result = self._pyphyex.PYTURB(
-            nijt, nkt + 2 * nvext_turb, 1 if self.grid.ascending else -1, nvext_turb,
+            nijt, nkt, 1 if self.grid.ascending else -1, 0,
             krr, krrl, krri, hlbcx, hlbcy, kgradientsleo, kgradientsgog,
             khalo, ksplit, ocloudmodiflm, ksv, ksv_lgbeg, ksv_lgend,
             ksv_lima_nr, ksv_lima_ns, ksv_lima_ng, ksv_lima_nh,
@@ -1287,8 +1279,7 @@ class PhysicsArome(PHYEX):
                 state, timestep, [rv, rc, rr, ri, rs, rg, rh], [rvs, rcs, rrs, ris, rss, rgs, rhs],
                 theta, us, vs, ws, thetas, svs, tkes, sv, src, rhodj, pressure, dzz, z_flux,
                 sfth, sfrv, sfu, sfv, flxzthvmf, flxzumf, flxzvmf)
-            self.read_budgets(state, 'turb', nijt, nkt + 2 * self._NVEXT_TURB, rhodj,
-                              self._NVEXT_TURB)
+            self.read_budgets(state, 'turb', nijt, nkt, rhodj)
 
             if 'T' in self.prognostic_variables:
                 dtemperature += dthetal_turb * exner

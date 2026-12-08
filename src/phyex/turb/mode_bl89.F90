@@ -204,19 +204,18 @@ END IF
 !
 !$acc kernels present_cr(ZLWORK,ZINTE)
 !$acc loop independent collapse(2)
-DO JK=IKTB,IKTE
+DO JK=1,IKT
   DO JIJ=IIJB,IIJE
-    ZDELTVPT(JIJ,JK) = ZVPT(JIJ,JK) - ZVPT(JIJ,JK-IKL)
-    ZHLVPT(JIJ,JK) = 0.5 * ( ZVPT(JIJ,JK) + ZVPT(JIJ,JK-IKL) )
+    IF (JK /= IKA) THEN
+      ZDELTVPT(JIJ,JK) = ZVPT(JIJ,JK) - ZVPT(JIJ,JK-IKL)
+      ZHLVPT(JIJ,JK) = 0.5 * ( ZVPT(JIJ,JK) + ZVPT(JIJ,JK-IKL) )
+    ELSE
+      !No level below; when IKA is a physical level (IKA==IKB), this is equivalent
+      !to suppose that the value under the ground is equal to the value of the first level
+      ZDELTVPT(JIJ,JK) = 0.
+      ZHLVPT(JIJ,JK) = ZVPT(JIJ,JK)
+    END IF
   END DO
-END DO
-!
-!$acc loop independent
-DO JIJ=IIJB,IIJE
-  ZDELTVPT(JIJ,IKU) = ZVPT(JIJ,IKU) - ZVPT(JIJ,IKU-IKL)
-  ZDELTVPT(JIJ,IKA) = 0.
-  ZHLVPT(JIJ,IKU) = 0.5 * ( ZVPT(JIJ,IKU) + ZVPT(JIJ,IKU-IKL) )
-  ZHLVPT(JIJ,IKA) = ZVPT(JIJ,IKA)
 END DO
 !$acc end kernels
 !
@@ -287,7 +286,14 @@ DO JK=IKTB,IKTE
 !
   !$acc loop independent
   DO JIJ=IIJB,IIJE
-    PLMDN(JIJ,JK)=MIN(ZLWORK(JIJ,JK),0.5*(PZZ(JIJ,JK)+PZZ(JIJ,JK+IKL))-PZZ(JIJ,IKB))
+    IF (JK == IKU) THEN
+      !There is no unphysical level above the top: the altitude of the flux level above the last mass level
+      !is not known, it is linearly extrapolated (the last layer has the same thickness as the layer below)
+      !This has no impact because the mixing length of the last level is overwritten at the end of the subroutine.
+      PLMDN(JIJ,JK)=MIN(ZLWORK(JIJ,JK),0.5*(PZZ(JIJ,JK)+(2.*PZZ(JIJ,JK)-PZZ(JIJ,JK-IKL)))-PZZ(JIJ,IKB))
+    ELSE
+      PLMDN(JIJ,JK)=MIN(ZLWORK(JIJ,JK),0.5*(PZZ(JIJ,JK)+PZZ(JIJ,JK+IKL))-PZZ(JIJ,IKB))
+    END IF
   END DO
 !
 !-------------------------------------------------------------------------------
@@ -335,9 +341,16 @@ END DO
 !
 IF (TURBN%LBL89TOP) THEN
  DO JK=IKB,IKE,IKL
-   DO JIJ=IIJB,IIJE
-     ZTMP(JIJ) = ZLWORKUP(JIJ,JK-IKL)-PDZZ(JIJ,JK)
-   ENDDO
+   IF (JK == IKA) THEN
+     !No level below (ZLWORKUP would be null on this level)
+     DO JIJ=IIJB,IIJE
+       ZTMP(JIJ) = 0.-PDZZ(JIJ,JK)
+     ENDDO
+   ELSE
+     DO JIJ=IIJB,IIJE
+       ZTMP(JIJ) = ZLWORKUP(JIJ,JK-IKL)-PDZZ(JIJ,JK)
+     ENDDO
+   END IF
    DO JIJ=IIJB,IIJE
      ZLWORKUP(JIJ,JK) = MAX(ZLWORKUP(JIJ,JK),ZTMP(JIJ))
    ENDDO

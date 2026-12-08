@@ -119,8 +119,6 @@
 !!    IMPLICIT ARGUMENTS
 !!    ------------------
 !!
-!!       MODD_PARAMETERS : JPVEXT_TURB  number of marginal vertical points
-!!
 !!       MODD_CST  : contains physical constants
 !!                    CST%XG   gravity constant
 !!                    CST%XRD  Gas constant for dry air
@@ -253,7 +251,7 @@ USE MODD_DIMPHYEX,   ONLY: DIMPHYEX_t
 USE MODD_FIELD,      ONLY: TFIELDMETADATA, TYPEREAL
 USE MODD_IO,         ONLY: TFILEDATA,NVERB_FATAL
 USE MODD_LES,        ONLY: TLES_t
-USE MODD_PARAMETERS, ONLY: JPVEXT_TURB, XUNDEF
+USE MODD_PARAMETERS, ONLY: XUNDEF, JPVEXT
 USE MODD_TURB_n,     ONLY: TURB_t, NCTP, NCTV, NCHT1, NCHT2, NCHF, NCSHF, NCEP, NCMFS, NCED, NBL89EXP, NUSRBL89, NTURB_S, &
                            NCPR3, NCPR4, NCPR5
 USE MODD_NEB_n,      ONLY: NEB_t
@@ -528,6 +526,21 @@ IF (TURBN%LHARAT .AND. TURBN%CTURBDIM /= '1DIM') THEN
 ENDIF
 IF (TURBN%LHARAT .AND. TLES%LLES_CALL) THEN
   CALL PRINT_MSG(NVERB_FATAL, 'GEN', 'TURB', 'TURBN%LHARATU not implemented for option LLES_CALL')
+ENDIF
+IF (JPVEXT /= 1 .OR. ABS(D%NKB-D%NKA) /= JPVEXT .OR. ABS(D%NKU-D%NKE) /= JPVEXT) THEN
+  !The ocean model and the horizontal part of the scheme (CTURBDIM='3DIM') need one unphysical
+  !vertical level at each end of the arrays; the horizontal routines locate the physical levels
+  !with JPVEXT, which must then be consistent with the DIMPHYEX_t structure
+  IF (OOCEAN) THEN
+    !In the ocean model, the surface is at the top of the domain: the surface fluxes are set on the
+    !flux level above the last mass level, whose index is IKU (it only exists with the unphysical levels)
+    CALL PRINT_MSG(NVERB_FATAL, 'GEN', 'TURB', &
+                  &'OOCEAN needs one unphysical vertical level at each end (JPVEXT=1, consistent with D)')
+  ENDIF
+  IF (TURBN%CTURBDIM /= '1DIM') THEN
+    CALL PRINT_MSG(NVERB_FATAL, 'GEN', 'TURB', &
+                  &'TURBN%CTURBDIM=3DIM needs one unphysical vertical level at each end (JPVEXT=1, consistent with D)')
+  ENDIF
 ENDIF
 !
 IKT=D%NKT
@@ -872,9 +885,20 @@ SELECT CASE (TURBN%CTURBLEN)
    !
    !$acc kernels
    DO JK=IKTB,IKTE
+     IF (JK==IKE .AND. IKE==IKU) THEN
+       !There is no unphysical level above the top: the altitude of the flux level above the last mass level
+       !is not known, it is linearly extrapolated (the last layer has the same thickness as the layer below)
+       !$mnh_expand_array(JIJ=IIJB:IIJE)
+       ZLM(IIJB:IIJE,JK) = ( 0.5*(PZZ(IIJB:IIJE,JK)+(2.*PZZ(IIJB:IIJE,JK)-PZZ(IIJB:IIJE,JK-IKL))) - &
+       & PZZ(IIJB:IIJE,IKB) ) * PDIRCOSZW(IIJB:IIJE)
+       !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+     ELSE
+       !$mnh_expand_array(JIJ=IIJB:IIJE)
+       ZLM(IIJB:IIJE,JK) = ( 0.5*(PZZ(IIJB:IIJE,JK)+PZZ(IIJB:IIJE,JK+IKL)) - &
+       & PZZ(IIJB:IIJE,IKB) ) * PDIRCOSZW(IIJB:IIJE)
+       !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+     END IF
      !$mnh_expand_array(JIJ=IIJB:IIJE)
-     ZLM(IIJB:IIJE,JK) = ( 0.5*(PZZ(IIJB:IIJE,JK)+PZZ(IIJB:IIJE,JK+IKL)) - &
-     & PZZ(IIJB:IIJE,IKA+JPVEXT_TURB*IKL) ) * PDIRCOSZW(IIJB:IIJE)
      ZLM(IIJB:IIJE,JK) = ZALPHA  * ZLM(IIJB:IIJE,JK) * ZL0 / ( ZL0 + ZALPHA*ZLM(IIJB:IIJE,JK) )
      !$mnh_end_expand_array(JIJ=IIJB:IIJE)
    END DO
@@ -882,8 +906,8 @@ SELECT CASE (TURBN%CTURBLEN)
    !
    !$acc kernels
    !$mnh_expand_array(JIJ=IIJB:IIJE)
-   ZLM(IIJB:IIJE,IKTB-1) = ZLM(IIJB:IIJE,IKTB)
-   ZLM(IIJB:IIJE,IKTE+1) = ZLM(IIJB:IIJE,IKTE)
+   ZLM(IIJB:IIJE,IKA) = ZLM(IIJB:IIJE,IKB)
+   ZLM(IIJB:IIJE,IKU) = ZLM(IIJB:IIJE,IKE)
    !$mnh_end_expand_array(JIJ=IIJB:IIJE)
    !$acc end kernels
    !
@@ -991,8 +1015,8 @@ ELSE
 END IF
 IF (GOCEAN) THEN
 !$acc kernels present_cr(ZUSLOPE,ZVSLOPE)
-  ZUSLOPE(IIJB:IIJE)=PUT(IIJB:IIJE,IKU-1)
-  ZVSLOPE(IIJB:IIJE)=PVT(IIJB:IIJE,IKU-1)
+  ZUSLOPE(IIJB:IIJE)=PUT(IIJB:IIJE,IKE)
+  ZVSLOPE(IIJB:IIJE)=PVT(IIJB:IIJE,IKE)
 !$acc end kernels
 END IF
 !

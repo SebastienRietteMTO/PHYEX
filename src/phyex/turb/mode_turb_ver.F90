@@ -152,10 +152,6 @@ SUBROUTINE TURB_VER(D,CST,CSTURB,TURBN,NEBN,TLES,                   &
 !!           CSTURB%XCHF        : ct for the moisture flux
 !!           CSTURB%XCTV,CSTURB%XCHV   : cts for the T and moisture variances
 !!
-!!      Module MODD_PARAMETERS
-!!
-!!           JPVEXT_TURB     : number of vertical external points
-!!
 !!
 !!    REFERENCE
 !!    ---------

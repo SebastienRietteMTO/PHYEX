@@ -46,7 +46,14 @@ IMPLICIT NONE
 !
 INTEGER, PARAMETER :: JPHEXT = 0      ! Horizontal External points number
 INTEGER, PARAMETER :: JPVEXT = 0      ! Vertical External points number
-INTEGER, PARAMETER :: JPVEXT_TURB = 1      ! Vertical External points number
+                                      ! The position of the physical levels in the arrays given to the
+                                      ! schemes is described by the DIMPHYEX_t structure (NKA, NKB, NKE,
+                                      ! NKU, NKTB and NKTE), which can describe arrays with or without
+                                      ! unphysical levels whatever the value of JPVEXT.
+                                      ! JPVEXT is still used by a few parts of the code that need the
+                                      ! unphysical levels, in particular the horizontal part of the turbulence
+                                      ! scheme (CTURBDIM='3DIM') and the ocean model: they need JPVEXT=1 and
+                                      ! a DIMPHYEX_t structure consistent with it (TURB aborts otherwise).
 INTEGER, PARAMETER :: JPMODELMAX = 8  ! Maximum allowed number of nested models
 INTEGER, PARAMETER :: JPCPLFILEMAX = 24 ! Maximum allowed number of CouPLing FILEs
 INTEGER, PARAMETER :: JPBUMAX= 250     ! Maximum of allowed budgets 

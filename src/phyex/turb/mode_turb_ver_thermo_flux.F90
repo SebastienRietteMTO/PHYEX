@@ -156,7 +156,6 @@ SUBROUTINE TURB_VER_THERMO_FLUX(D,CST,CSTURB,TURBN,TLES,            &
 !!
 !!      Module MODD_PARAMETERS
 !!
-!!           JPVEXT_TURB     : number of vertical external points
 !!           JPHEXT     : number of horizontal external points
 !!
 !!
@@ -507,10 +506,12 @@ IF (TURBN%LLEONARD) THEN
                      ZWORK1(IIJB:IIJE,1:IKT)*ZWORK2(IIJB:IIJE,1:IKT) &
                    + ZWORK3(IIJB:IIJE,1:IKT)*ZWORK4(IIJB:IIJE,1:IKT))
   !$mnh_end_expand_array(JIJ=IIJB:IIJE,JK=1:IKT)
-  !No flux through the model top
-  !$mnh_expand_array(JIJ=IIJB:IIJE)
-  ZF_LEONARD(IIJB:IIJE,IKE+IKL)=0.
-  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+  !No flux through the model top (on the flux level above the last mass level, if it exists)
+  IF (IKE /= IKU) THEN
+    !$mnh_expand_array(JIJ=IIJB:IIJE)
+    ZF_LEONARD(IIJB:IIJE,IKE+IKL)=0.
+    !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+  END IF
   !$acc end kernels
 END IF
 !
@@ -626,7 +627,9 @@ ELSE ! atmosp bottom
   !
   ! atmos top
 !$acc kernels
-  ZF(IIJB:IIJE,IKE+IKL)=0.
+  !(the flux level above the last mass level exists only if there is an unphysical level;
+  ! otherwise the flux through the top is supposed null by TRIDIAG_THERMO)
+  IF (IKE /= IKU) ZF(IIJB:IIJE,IKE+IKL)=0.
 !$acc end kernels
 END IF
 !
@@ -699,7 +702,7 @@ END IF
 !$acc kernels
 IF (OOCEAN) THEN
   !$mnh_expand_array(JIJ=IIJB:IIJE)
-  ZFLXZ(IIJB:IIJE,IKE+1) = ZFLXZ(IIJB:IIJE,IKE)
+  ZFLXZ(IIJB:IIJE,IKU) = ZFLXZ(IIJB:IIJE,IKE)
   !$mnh_end_expand_array(JIJ=IIJB:IIJE)
 ELSE
   !$mnh_expand_array(JIJ=IIJB:IIJE)
@@ -724,16 +727,14 @@ IF ( OFLYER ) THEN
   !$mnh_end_expand_array(JIJ=IIJB:IIJE)
   !
   IF (OOCEAN) THEN
+    !The flux on the flux level above the last mass level is equal to the flux of the last level
     !$mnh_expand_array(JIJ=IIJB:IIJE)
-    PWTH(IIJB:IIJE,IKE)=0.5*(ZFLXZ(IIJB:IIJE,IKE)+ZFLXZ(IIJB:IIJE,IKE+IKL))
-    PWTH(IIJB:IIJE,IKA)=0.
-    PWTH(IIJB:IIJE,IKU)=PWTH(IIJB:IIJE,IKE)! not used
+    PWTH(IIJB:IIJE,IKE)=0.5*(ZFLXZ(IIJB:IIJE,IKE)+ZFLXZ(IIJB:IIJE,IKE))
     !$mnh_end_expand_array(JIJ=IIJB:IIJE)
   ELSE
     !$mnh_expand_array(JIJ=IIJB:IIJE)
     PWTH(IIJB:IIJE,IKA)=0.5*(ZFLXZ(IIJB:IIJE,IKA)+ZFLXZ(IIJB:IIJE,IKA+IKL))
     PWTH(IIJB:IIJE,IKE)=PWTH(IIJB:IIJE,IKE-IKL)
-    PWTH(IIJB:IIJE,IKU)=0.
     !$mnh_end_expand_array(JIJ=IIJB:IIJE)
   END IF
 !$acc end kernels
@@ -828,7 +829,11 @@ IF (TLES%LLES_CALL) THEN
   CALL LES_MEAN_SUBGRID_PHY(D, TLES, ZWKLES, TLES%X_LES_RES_ddxa_Thl_SBG_UaThl )
   ZWKLES(:,:) = -PTURB_SPP(:,:,NCTP)*PSQRT_TKE/PLM*MZF(ZFLXZ)
   CALL LES_MEAN_SUBGRID_PHY(D, TLES, ZWKLES, TLES%X_LES_SUBGRID_ThlPz )
-  ZWKLES(:,:) = MZF(MZM(PETHETA)*ZFLXZ)
+  ZWKLES(:,:) = MZM(PETHETA)*ZFLXZ
+  !Ground level: computed with PETHETA linearly extrapolated under the ground
+  ZWKLES(IIJB:IIJE,IKB) = 0.5*( PETHETA(IIJB:IIJE,IKB)+(2.*PETHETA(IIJB:IIJE,IKB)-PETHETA(IIJB:IIJE,IKB+IKL)) ) &
+                        & * ZFLXZ(IIJB:IIJE,IKB)
+  ZWKLES(:,:) = MZF(ZWKLES)
   CALL LES_MEAN_SUBGRID_PHY(D, TLES, ZWKLES, TLES%X_LES_SUBGRID_WThv, .TRUE. )
   IF (KRR>=1) THEN
     ZWKLES(:,:) = MZF(PDR_DZ*ZFLXZ)
@@ -909,10 +914,12 @@ IF (KRR /= 0) THEN
                      ZWORK1(IIJB:IIJE,1:IKT)*ZWORK2(IIJB:IIJE,1:IKT) &
                    + ZWORK3(IIJB:IIJE,1:IKT)*ZWORK4(IIJB:IIJE,1:IKT))
   !$mnh_end_expand_array(JIJ=IIJB:IIJE,JK=1:IKT)
-  !No flux through the model top
-  !$mnh_expand_array(JIJ=IIJB:IIJE)
-  ZF_LEONARD(IIJB:IIJE,IKE+IKL)=0.
-  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+  !No flux through the model top (on the flux level above the last mass level, if it exists)
+  IF (IKE /= IKU) THEN
+    !$mnh_expand_array(JIJ=IIJB:IIJE)
+    ZF_LEONARD(IIJB:IIJE,IKE+IKL)=0.
+    !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+  END IF
 !$acc end kernels
  END IF
   !
@@ -1034,7 +1041,9 @@ IF (KRR /= 0) THEN
     END IF
       ! atmos top
 !$acc kernels
-      ZF(IIJB:IIJE,IKE+IKL)=0.
+      !(the flux level above the last mass level exists only if there is an unphysical level;
+      ! otherwise the flux through the top is supposed null by TRIDIAG_THERMO)
+      IF (IKE /= IKU) ZF(IIJB:IIJE,IKE+IKL)=0.
 !$acc end kernels
     END IF
   ! Compute the split conservative potential temperature at t+deltat
@@ -1121,16 +1130,14 @@ IF (KRR /= 0) THEN
     !$mnh_end_expand_array(JIJ=IIJB:IIJE)
     !
     IF (OOCEAN) THEN
-      !$mnh_expand_array(JIJ=IIJB:IIJE)          
-      PWRC(IIJB:IIJE,IKE)=0.5*(ZFLXZ(IIJB:IIJE,IKE)+ZFLXZ(IIJB:IIJE,IKE+IKL))
-      PWRC(IIJB:IIJE,IKA)=0.
-      PWRC(IIJB:IIJE,IKE+1)=ZFLXZ(IIJB:IIJE,IKE+1)
-      !$mnh_end_expand_array(JIJ=IIJB:IIJE)    
+      !The flux on the flux level above the last mass level is equal to the flux of the last level
+      !$mnh_expand_array(JIJ=IIJB:IIJE)
+      PWRC(IIJB:IIJE,IKE)=0.5*(ZFLXZ(IIJB:IIJE,IKE)+ZFLXZ(IIJB:IIJE,IKE))
+      !$mnh_end_expand_array(JIJ=IIJB:IIJE)
     ELSE
       !$mnh_expand_array(JIJ=IIJB:IIJE)
       PWRC(IIJB:IIJE,IKA)=0.5*(ZFLXZ(IIJB:IIJE,IKA)+ZFLXZ(IIJB:IIJE,IKA+IKL))
       PWRC(IIJB:IIJE,IKE)=PWRC(IIJB:IIJE,IKE-IKL)
-      PWRC(IIJB:IIJE,IKU)=0.
       !$mnh_end_expand_array(JIJ=IIJB:IIJE)    
     END IF
 !$acc end kernels
@@ -1231,7 +1238,11 @@ END IF
     CALL LES_MEAN_SUBGRID_PHY(D, TLES, ZWKLES, TLES%X_LES_RES_ddxa_Thl_SBG_UaRt )
     ZWKLES(:,:) = MZF(PDR_DZ(:,:)*ZFLXZ(:,:))
     CALL LES_MEAN_SUBGRID_PHY(D, TLES, ZWKLES, TLES%X_LES_RES_ddxa_Rt_SBG_UaRt )
-    ZWKLES(:,:) = MZF(MZM(PEMOIST)*ZFLXZ(:,:))
+    ZWKLES(:,:) = MZM(PEMOIST)*ZFLXZ(:,:)
+    !Ground level: computed with PEMOIST linearly extrapolated under the ground
+    ZWKLES(IIJB:IIJE,IKB) = 0.5*( PEMOIST(IIJB:IIJE,IKB)+(2.*PEMOIST(IIJB:IIJE,IKB)-PEMOIST(IIJB:IIJE,IKB+IKL)) ) &
+                          & * ZFLXZ(IIJB:IIJE,IKB)
+    ZWKLES(:,:) = MZF(ZWKLES)
     CALL LES_MEAN_SUBGRID_PHY(D, TLES, ZWKLES, TLES%X_LES_SUBGRID_WThv , .TRUE. )
     ZWKLES(:,:) = -PTURB_SPP(:,:,NCTP)*PSQRT_TKE(:,:)/PLM(:,:)*MZF(ZFLXZ)
     CALL LES_MEAN_SUBGRID_PHY(D, TLES, ZWKLES, TLES%X_LES_SUBGRID_RtPz )

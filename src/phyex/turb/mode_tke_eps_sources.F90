@@ -69,9 +69,6 @@ CONTAINS
 !!           TURBN%XTKEMIN,XEPSMIN : minimum values for the TKE and its
 !!                        dissipation
 !!
-!!      Module MODD_PARAMETERS: 
-!!
-!!           JPVEXT_TURB
 !!      Module MODD_BUDGET:
 !!         NBUMOD       : model in which budget is calculated
 !!         CBUTYPE      : type of desired budget

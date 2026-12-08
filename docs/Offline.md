@@ -68,6 +68,16 @@ and put in the corresponding directories under ${PHYEXCONF}/testprogs\_data.
 
 The different main\_\*.exe programs obtained by the compilation can be run. Each of these executables is expecting the presence of a 'data' directory in their working directory containing the different files.
 
+### Turbulence scheme without the unphysical vertical levels
+
+The vertical part of the turbulence scheme (CTURBDIM='1DIM') can be called with or without one unphysical level at
+each end of the vertical dimension (the position of the physical levels is given by the DIMPHYEX\_t structure).
+
+The main\_turb program reads samples containing these unphysical levels. By default, they are given to the scheme;
+the '--vext 0' option can be used to suppress them ('--vext 1' is the default).
+The '--dump \<file\>' option writes the results obtained on the physical levels and the '--namelist \<file\>' option
+reads a namelist file (NAM\_TURBN, NAM\_NEBN...) to test other options than the default ones.
+
 ## Python package
 
 The pyphyex python package contains:

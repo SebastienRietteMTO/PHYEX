@@ -105,12 +105,22 @@ CONTAINS
     END IF
     ! 1D turbulence scheme
 !$acc kernels present_cr( PLM )
-!$mnh_expand_array ( JIJ=IIJB:IIJE,JK=IKTB:IKTE )
-    PLM(IIJB:IIJE, IKTB:IKTE) = PZZ(IIJB:IIJE, IKTB + IKL:IKTE + IKL) - PZZ(IIJB:IIJE, IKTB:IKTE)
-!$mnh_end_expand_array ( JIJ=IIJB:IIJE,JK=IKTB:IKTE )
+    DO JK=IKTB,IKTE
+      IF (JK == IKU) THEN
+        !There is no unphysical level above the top: the altitude of the flux level above the last mass level
+        !is not known, it is linearly extrapolated (the last layer has the same thickness as the layer below)
+        !(in 1D, this has no impact because the value of the last level is overwritten at the end of the subroutine)
+!$mnh_expand_array ( JIJ=IIJB:IIJE )
+        PLM(IIJB:IIJE, JK) = (2.*PZZ(IIJB:IIJE, JK) - PZZ(IIJB:IIJE, JK - IKL)) - PZZ(IIJB:IIJE, JK)
+!$mnh_end_expand_array ( JIJ=IIJB:IIJE )
+      ELSE
+!$mnh_expand_array ( JIJ=IIJB:IIJE )
+        PLM(IIJB:IIJE, JK) = PZZ(IIJB:IIJE, JK + IKL) - PZZ(IIJB:IIJE, JK)
+!$mnh_end_expand_array ( JIJ=IIJB:IIJE )
+      END IF
+    END DO
 !$mnh_expand_array ( JIJ=IIJB:IIJE )
     PLM(IIJB:IIJE, IKU) = PLM(IIJB:IIJE, IKE)
-    PLM(IIJB:IIJE, IKA) = PZZ(IIJB:IIJE, IKB) - PZZ(IIJB:IIJE, IKA)
 !$mnh_end_expand_array ( JIJ=IIJB:IIJE )
 !$acc end kernels
     !
@@ -241,7 +251,12 @@ CONTAINS
           END DO
         ELSE
           DO JK=IKB,IKE,IKL
-            ZD = ZALPHA*(0.5*(PZZ(JIJ, JK) + PZZ(JIJ, JK + IKL)) - PZZ(JIJ, IKB))*PDIRCOSZW(JIJ)
+            IF (JK == IKU) THEN
+              !No unphysical level above the top: the altitude of the last flux level is linearly extrapolated
+              ZD = ZALPHA*(0.5*(PZZ(JIJ, JK) + (2.*PZZ(JIJ, JK) - PZZ(JIJ, JK - IKL))) - PZZ(JIJ, IKB))*PDIRCOSZW(JIJ)
+            ELSE
+              ZD = ZALPHA*(0.5*(PZZ(JIJ, JK) + PZZ(JIJ, JK + IKL)) - PZZ(JIJ, IKB))*PDIRCOSZW(JIJ)
+            END IF
             IF (PLM(JIJ, JK) > ZD .AND. GZD) THEN
               PLM(JIJ, JK) = ZD
             ELSE

@@ -324,6 +324,11 @@ IKT=D%NKT
 CALL DZF_PHY(D,PA,ZWORK1)
 CALL MZF_PHY(D,PDZZ,ZWORK2)
 !$acc kernels
+!Last mass level: the distance to the mass level above is the one of the unphysical level if it exists;
+!otherwise (D%NKU==D%NKE) it is supposed to be equal to the distance between the two last mass levels
+!$mnh_expand_array(JIJ=IIJB:IIJE)
+ZWORK2(IIJB:IIJE,D%NKE) = 0.5*( PDZZ(IIJB:IIJE,D%NKE)+PDZZ(IIJB:IIJE,D%NKU) )
+!$mnh_end_expand_array(JIJ=IIJB:IIJE)
 !$mnh_expand_array(JIJ=IIJB:IIJE,JK=1:IKT)
 PGZ_W_M(IIJB:IIJE,1:IKT)= ZWORK1(IIJB:IIJE,1:IKT)/ZWORK2(IIJB:IIJE,1:IKT)
 !$mnh_end_expand_array(JIJ=IIJB:IIJE,JK=1:IKT)

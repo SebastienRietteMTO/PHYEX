@@ -78,13 +78,20 @@ CONTAINS
       ! Dz is take into account in the computation
       DO JK=IKTB,IKTE
         ! 1D turbulence scheme
+        IF (JK == IKU) THEN
+          !There is no unphysical level above the top: the altitude of the flux level above the last mass level
+          !is not known, it is linearly extrapolated (the last layer has the same thickness as the layer below)
 !$mnh_expand_array ( JIJ=IIJB:IIJE )
-        PLM(IIJB:IIJE, JK) = PZZ(IIJB:IIJE, JK + IKL) - PZZ(IIJB:IIJE, JK)
+          PLM(IIJB:IIJE, JK) = (2.*PZZ(IIJB:IIJE, JK) - PZZ(IIJB:IIJE, JK - IKL)) - PZZ(IIJB:IIJE, JK)
 !$mnh_end_expand_array ( JIJ=IIJB:IIJE )
+        ELSE
+!$mnh_expand_array ( JIJ=IIJB:IIJE )
+          PLM(IIJB:IIJE, JK) = PZZ(IIJB:IIJE, JK + IKL) - PZZ(IIJB:IIJE, JK)
+!$mnh_end_expand_array ( JIJ=IIJB:IIJE )
+        END IF
       END DO
 !$mnh_expand_array ( JIJ=IIJB:IIJE )
       PLM(IIJB:IIJE, IKU) = PLM(IIJB:IIJE, IKE)
-      PLM(IIJB:IIJE, IKA) = PZZ(IIJB:IIJE, IKB) - PZZ(IIJB:IIJE, IKA)
 !$mnh_end_expand_array ( JIJ=IIJB:IIJE )
 !$acc end kernels
       IF (TURBN%CTURBDIM /= '1DIM') THEN
@@ -151,7 +158,12 @@ CONTAINS
           END DO
         ELSE
           DO JK=IKB,IKE,IKL
-            ZD = ZALPHA*(0.5*(PZZ(JIJ, JK) + PZZ(JIJ, JK + IKL)) - PZZ(JIJ, IKB))*PDIRCOSZW(JIJ)
+            IF (JK == IKU) THEN
+              !No unphysical level above the top: the altitude of the last flux level is linearly extrapolated
+              ZD = ZALPHA*(0.5*(PZZ(JIJ, JK) + (2.*PZZ(JIJ, JK) - PZZ(JIJ, JK - IKL))) - PZZ(JIJ, IKB))*PDIRCOSZW(JIJ)
+            ELSE
+              ZD = ZALPHA*(0.5*(PZZ(JIJ, JK) + PZZ(JIJ, JK + IKL)) - PZZ(JIJ, IKB))*PDIRCOSZW(JIJ)
+            END IF
             IF (PLM(JIJ, JK) > ZD) THEN
               PLM(JIJ, JK) = ZD
             ELSE

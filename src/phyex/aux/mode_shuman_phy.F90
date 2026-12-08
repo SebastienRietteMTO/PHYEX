@@ -326,6 +326,9 @@ END SUBROUTINE MYM_PHY
 !!    ------
 !!        The result PMZM(:,:,k) is defined by 0.5*(PA(:,:,k)+PA(:,:,k-1))
 !!        At k=1, PMZM(:,:,1) is defined by -999.
+!!        When there is no unphysical level under the ground (D%NKA==D%NKB), the
+!!        value of PA on the missing mass level is supposed to be equal to the value
+!!        on the first physical level (the result on the ground level is then PA(:,:,IKB)).
 !!
 !!
 !!    EXTERNAL
@@ -390,9 +393,18 @@ DO JK=2,IKT-1
   !$mnh_end_expand_array(JIJ=IIJB:IIJE)
 END DO
 !$mnh_expand_array(JIJ=IIJB:IIJE)
-PMZM(IIJB:IIJE,IKA)    = -999.
 PMZM(IIJB:IIJE,IKU) = 0.5*( PA(IIJB:IIJE,IKU)+PA(IIJB:IIJE,IKU-IKL) )
 !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+IF (IKA /= D%NKB) THEN
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  PMZM(IIJB:IIJE,IKA)    = -999.
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+ELSE
+  !No unphysical level under the ground: the missing value is supposed equal to the first level one
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  PMZM(IIJB:IIJE,D%NKB) = PA(IIJB:IIJE,D%NKB)
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+ENDIF
 !
 !
 !-------------------------------------------------------------------------------
@@ -417,6 +429,9 @@ END SUBROUTINE MZM_PHY
 !!    ------
 !!        The result PDZM(:,j,:) is defined by (PA(:,:,k)-PA(:,:,k-1))
 !!        At k=1, PDZM(:,:,k) is defined by -999.
+!!        When there is no unphysical level under the ground (D%NKA==D%NKB), the
+!!        value of PA on the missing mass level is supposed to be equal to the value
+!!        on the first physical level (the result on the ground level is then 0).
 !!
 !!
 !!    EXTERNAL
@@ -481,9 +496,18 @@ DO JK=2,IKT-1
   !$mnh_end_expand_array(JIJ=IIJB:IIJE)
 END DO
 !$mnh_expand_array(JIJ=IIJB:IIJE)
-PDZM(IIJB:IIJE,IKA)    =  -999.
 PDZM(IIJB:IIJE,IKU)    = PA(IIJB:IIJE,IKU) -  PA(IIJB:IIJE,IKU-IKL)
 !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+IF (IKA /= D%NKB) THEN
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  PDZM(IIJB:IIJE,IKA)    =  -999.
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+ELSE
+  !No unphysical level under the ground: the missing value is supposed equal to the first level one
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  PDZM(IIJB:IIJE,D%NKB) = 0.
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+ENDIF
 !
 !-------------------------------------------------------------------------------
 !
@@ -814,6 +838,9 @@ END SUBROUTINE MXF2D_PHY
 !!    ------
 !!        The result PMZF(:,:,k) is defined by 0.5*(PA(:,:,k)+PA(:,:,k+1))
 !!        At k=size(PA,3), PMZF(:,:,k) is defined by -999.
+!!        When there is no unphysical level above the top (D%NKU==D%NKE), the
+!!        value of PA on the flux level above the last mass level is supposed
+!!        to be null.
 !!
 !!
 !!    EXTERNAL
@@ -877,9 +904,18 @@ DO JK=2,IKT-1
   !$mnh_end_expand_array(JIJ=IIJB:IIJE)
 END DO
 !$mnh_expand_array(JIJ=IIJB:IIJE)
-PMZF(IIJB:IIJE,IKU) = -999.
 PMZF(IIJB:IIJE,IKA) = 0.5*( PA(IIJB:IIJE,IKA)+PA(IIJB:IIJE,IKA+IKL) )
 !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+IF (IKU /= D%NKE) THEN
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  PMZF(IIJB:IIJE,IKU) = -999.
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+ELSE
+  !No unphysical level above the top: the value on the missing flux level is supposed to be null
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  PMZF(IIJB:IIJE,D%NKE) = 0.5*( PA(IIJB:IIJE,D%NKE)+0. )
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+ENDIF
 !
 !-------------------------------------------------------------------------------
 !
@@ -987,6 +1023,9 @@ END SUBROUTINE DXF2D_PHY
 !!    ------
 !!        The result PDZF(:,:,k) is defined by (PA(:,:,k+1)-PA(:,:,k))
 !!        At k=size(PA,3), PDZF(:,:,k) is defined by -999.
+!!        When there is no unphysical level above the top (D%NKU==D%NKE), the
+!!        value of PA on the flux level above the last mass level is supposed
+!!        to be null.
 !!
 !!
 !!    EXTERNAL
@@ -1051,8 +1090,17 @@ DO JK=2,IKT-1
 END DO
 !$mnh_expand_array(JIJ=IIJB:IIJE)
 PDZF(IIJB:IIJE,IKA)    = PA(IIJB:IIJE,IKA+IKL) -  PA(IIJB:IIJE,IKA)
-PDZF(IIJB:IIJE,IKU)    = -999.
 !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+IF (IKU /= D%NKE) THEN
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  PDZF(IIJB:IIJE,IKU)    = -999.
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+ELSE
+  !No unphysical level above the top: the value on the missing flux level is supposed to be null
+  !$mnh_expand_array(JIJ=IIJB:IIJE)
+  PDZF(IIJB:IIJE,D%NKE) = 0. - PA(IIJB:IIJE,D%NKE)
+  !$mnh_end_expand_array(JIJ=IIJB:IIJE)
+ENDIF
 !
 !-------------------------------------------------------------------------------
 !
